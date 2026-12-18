@@ -3,6 +3,7 @@ import os
 from tqdm import tqdm
 from glob import glob
 import torch
+from download_model import download_visualized_bge_model
 from visual_bge.visual_bge.modeling import Visualized_BGE
 from pymilvus import MilvusClient, FieldSchema, CollectionSchema, DataType
 import numpy as np
@@ -127,7 +128,6 @@ def visualize_results(query_image_path: str, retrieved_results: list, img_height
 
 # 1. 初始化设置
 MODEL_NAME = "BAAI/bge-base-en-v1.5"
-MODEL_PATH = "../../models/bge/Visualized_base_en_v1.5.pth"
 DATA_DIR = "../../data/C3/dragon"
 METADATA_PATH = "../../data/C4/metadata/dragon.json"
 COLLECTION_NAME = "multimodal_dragon_demo"
@@ -139,7 +139,7 @@ dataset = DragonDataset(DATA_DIR, METADATA_PATH)
 print(f"加载了 {len(dataset.images)} 张龙类图像")
 
 print("--> 正在初始化编码器和Milvus客户端...")
-encoder = Encoder(MODEL_NAME, MODEL_PATH)
+encoder = Encoder(MODEL_NAME, download_visualized_bge_model())
 milvus_client = MilvusClient(uri=MILVUS_URI)
 
 # 3. 创建 Milvus Collection

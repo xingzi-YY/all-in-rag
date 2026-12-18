@@ -60,7 +60,7 @@ cd ..
 python download_model.py
 ```
 
-模型下载脚本会自动检查 `../../models/bge/` 目录下是否存在模型文件，如果不存在则从 Hugging Face 镜像站下载。
+脚本会复用 Hugging Face 缓存中的权重，缓存缺失时从 Hugging Face Hub 下载。缓存目录可通过 `HF_HUB_CACHE` 设置。下面的示例也会调用同一个函数获取权重路径。
 
 ### 4.2 基础示例
 
@@ -68,10 +68,11 @@ python download_model.py
 import os
 os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
 import torch
+from download_model import download_visualized_bge_model
 from visual_bge.visual_bge.modeling import Visualized_BGE
 
 model = Visualized_BGE(model_name_bge="BAAI/bge-base-en-v1.5",
-                      model_weight="../../models/bge/Visualized_base_en_v1.5.pth")
+                      model_weight=download_visualized_bge_model())
 model.eval()
 
 with torch.no_grad():

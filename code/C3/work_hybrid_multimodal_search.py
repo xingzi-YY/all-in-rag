@@ -2,6 +2,7 @@ import json
 import os
 from tqdm import tqdm
 import torch
+from download_model import download_visualized_bge_model
 from visual_bge.visual_bge.modeling import Visualized_BGE
 from pymilvus import connections, MilvusClient, FieldSchema, CollectionSchema, DataType, Collection, AnnSearchRequest, RRFRanker
 from pymilvus.model.hybrid import BGEM3EmbeddingFunction
@@ -146,7 +147,7 @@ class HybridMultimodalSearcher:
         print("--> 正在初始化混合多模态编码器...")
         self.encoder = HybridMultimodalEncoder(
             visual_model_name="BAAI/bge-base-en-v1.5",
-            visual_model_path="../../models/bge/Visualized_base_en_v1.5.pth"
+            visual_model_path=download_visualized_bge_model()
         )
         
         # 连接Milvus

@@ -241,13 +241,14 @@ Milvus 提供了多种向量索引算法，以适应不同的应用场景。以�
 
 ### 4.1 初始化与工具定义
 
-首先导入所有必需的库，定义好模型路径、数据目录等常量。为了代码的整洁和复用，将 Visualized-BGE 模型的加载和编码逻辑封装在一个 `Encoder` 类中，并定义了一个 `visualize_results` 函数用于后续的结果可视化。
+首先导入所需的库，设置模型名称和数据目录。Visualized-BGE 的权重路径由下载脚本提供。模型的加载和编码逻辑封装在 `Encoder` 类中，检索结果由 `visualize_results` 函数可视化。
 
 ```python
 import os
 from tqdm import tqdm
 from glob import glob
 import torch
+from download_model import download_visualized_bge_model
 from visual_bge.visual_bge.modeling import Visualized_BGE
 from pymilvus import MilvusClient, FieldSchema, CollectionSchema, DataType
 import numpy as np
@@ -256,7 +257,6 @@ from PIL import Image
 
 # 1. 初始化设置
 MODEL_NAME = "BAAI/bge-base-en-v1.5"
-MODEL_PATH = "../../models/bge/Visualized_base_en_v1.5.pth"
 DATA_DIR = "../../data/C3"
 COLLECTION_NAME = "multimodal_demo"
 MILVUS_URI = "http://localhost:19530"
@@ -317,7 +317,7 @@ def visualize_results(query_image_path: str, retrieved_images: list, img_height:
 ```python
 # 3. 初始化客户端
 print("--> 正在初始化编码器和Milvus客户端...")
-encoder = Encoder(MODEL_NAME, MODEL_PATH)
+encoder = Encoder(MODEL_NAME, download_visualized_bge_model())
 milvus_client = MilvusClient(uri=MILVUS_URI)
 
 # 4. 创建 Milvus Collection
