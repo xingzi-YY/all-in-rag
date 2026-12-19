@@ -1,13 +1,14 @@
 from pathlib import Path
 
-from langchain.text_splitter import CharacterTextSplitter
-from langchain_community.document_loaders import TextLoader
+from langchain_core.documents import Document
+from langchain_text_splitters import CharacterTextSplitter
 
 # 1. 文档加载
 project_root = Path(__file__).resolve().parents[2]
 file_path = project_root / "data/C2/txt/蜂医.txt"
-loader = TextLoader(str(file_path), encoding="utf-8")
-docs = loader.load()
+docs = [
+    Document(page_content=file_path.read_text(encoding="utf-8"), metadata={"source": str(file_path)})
+]
 
 # 2. 初始化固定大小分块器
 text_splitter = CharacterTextSplitter(

@@ -1,11 +1,11 @@
-import os
-from langchain_deepseek import ChatDeepSeek 
-from langchain_community.document_loaders import BiliBiliLoader
-from langchain.chains.query_constructor.base import AttributeInfo
-from openai import OpenAI
-from langchain_community.vectorstores import Chroma
-from langchain_huggingface import HuggingFaceEmbeddings
 import logging
+import os
+
+from langchain_chroma import Chroma
+from langchain_huggingface import HuggingFaceEmbeddings
+from openai import OpenAI
+
+from bilibili_documents import load_video_documents
 
 logging.basicConfig(level=logging.INFO)
 
@@ -16,28 +16,10 @@ video_urls = [
     "https://www.bilibili.com/video/BV1yh411V7ge",
 ]
 
-bili = []
 try:
-    loader = BiliBiliLoader(video_urls=video_urls)
-    docs = loader.load()
-    
-    for doc in docs:
-        original = doc.metadata
-        
-        # 提取基本元数据字段
-        metadata = {
-            'title': original.get('title', '未知标题'),
-            'author': original.get('owner', {}).get('name', '未知作者'),
-            'source': original.get('bvid', '未知ID'),
-            'view_count': original.get('stat', {}).get('view', 0),
-            'length': original.get('duration', 0),
-        }
-        
-        doc.metadata = metadata
-        bili.append(doc)
-        
+    bili = load_video_documents(video_urls)
 except Exception as e:
-    print(f"加载BiliBili视频失败: {str(e)}")
+    raise SystemExit(f"加载BiliBili视频失败: {e}") from e
 
 if not bili:
     print("没有成功加载任何视频，程序退出")
@@ -47,40 +29,16 @@ if not bili:
 embed_model = HuggingFaceEmbeddings(model_name="BAAI/bge-small-zh-v1.5")
 vectorstore = Chroma.from_documents(bili, embed_model)
 
-# 3. 配置元数据字段信息
-metadata_field_info = [
-    AttributeInfo(
-        name="title",
-        description="视频标题（字符串）",
-        type="string", 
-    ),
-    AttributeInfo(
-        name="author",
-        description="视频作者（字符串）",
-        type="string",
-    ),
-    AttributeInfo(
-        name="view_count",
-        description="视频观看次数（整数）",
-        type="integer",
-    ),
-    AttributeInfo(
-        name="length",
-        description="视频长度（整数）",
-        type="integer"
-    )
-]
-
-# 4. 初始化LLM客户端
+# 3. 初始化LLM客户端
 client = OpenAI(
     base_url="https://api.deepseek.com",
     api_key=os.getenv("DEEPSEEK_API_KEY")
 )
 
-# 5. 获取所有文档用于排序
+# 4. 获取所有文档用于排序
 all_documents = vectorstore.similarity_search("", k=len(bili)) 
 
-# 6. 执行查询示例
+# 5. 执行查询示例
 queries = [
     "时间最短的视频",
     "播放量最高的视频"

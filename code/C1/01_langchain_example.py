@@ -2,7 +2,7 @@ import os
 # hugging face镜像设置，如果国内环境无法使用启用该设置
 # os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
 from dotenv import load_dotenv
-from langchain_community.document_loaders import UnstructuredMarkdownLoader
+from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_core.vectorstores import InMemoryVectorStore
@@ -10,14 +10,20 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
 from rich.console import Console
 from rich.markdown import Markdown
+from unstructured.partition.md import partition_md
 
 load_dotenv()
 
 markdown_path = "../../data/C1/markdown/easy-rl-chapter1.md"
 
 # 加载本地markdown文件
-loader = UnstructuredMarkdownLoader(markdown_path)
-docs = loader.load()
+elements = partition_md(filename=markdown_path)
+docs = [
+    Document(
+        page_content="\n\n".join(str(element) for element in elements),
+        metadata={"source": markdown_path},
+    )
+]
 
 # 文本分块（默认参数为 chunk_size=4000, chunk_overlap=200）
 text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
@@ -77,7 +83,7 @@ answer = llm.invoke(prompt.format(question=question, context=docs_content))
 
 print(f"【问题】\n{question}")
 print("\n【回答】")
-Console().print(Markdown(answer.text()))
+Console().print(Markdown(answer.text))
 
 model_name = answer.response_metadata.get("model_name") or llm.model_name
 print(f"\n【调用信息】\n模型：{model_name}")

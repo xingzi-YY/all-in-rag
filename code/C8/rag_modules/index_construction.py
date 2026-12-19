@@ -3,14 +3,19 @@
 """
 
 import logging
-from typing import List
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import List
+from uuid import uuid4
 
+import chromadb
+from chromadb.errors import NotFoundError
+from langchain_chroma import Chroma
 from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 
 logger = logging.getLogger(__name__)
+ACTIVE_COLLECTION_FILE = "active_collection.txt"
 
 class IndexConstructionModule:
     """索引构建模块 - 负责向量化和索引构建"""
@@ -27,6 +32,7 @@ class IndexConstructionModule:
         self.index_save_path = index_save_path
         self.embeddings = None
         self.vectorstore = None
+        self._collection_name = None
         self.setup_embeddings()
     
     def setup_embeddings(self):
@@ -41,7 +47,7 @@ class IndexConstructionModule:
         
         logger.info("嵌入模型初始化完成")
     
-    def build_vector_index(self, chunks: List[Document]) -> FAISS:
+    def build_vector_index(self, chunks: List[Document]) -> Chroma:
         """
         构建向量索引
         
@@ -49,18 +55,22 @@ class IndexConstructionModule:
             chunks: 文档块列表
             
         Returns:
-            FAISS向量存储对象
+            Chroma向量存储对象
         """
-        logger.info("正在构建FAISS向量索引...")
+        logger.info("正在构建Chroma向量索引...")
         
         if not chunks:
             raise ValueError("文档块列表不能为空")
         
-        # 构建FAISS向量存储
-        self.vectorstore = FAISS.from_documents(
-            documents=chunks,
-            embedding=self.embeddings
+        collection_name = f"recipe_rag_{uuid4().hex}"
+        self.vectorstore = Chroma.from_documents(
+            chunks,
+            embedding=self.embeddings,
+            collection_name=collection_name,
+            collection_metadata={"embedding_model": self.model_name},
+            persist_directory=self.index_save_path,
         )
+        self._collection_name = collection_name
         
         logger.info(f"向量索引构建完成，包含 {len(chunks)} 个向量")
         return self.vectorstore
@@ -80,18 +90,23 @@ class IndexConstructionModule:
         logger.info("新文档添加完成")
 
     def save_index(self):
-        """
-        保存向量索引到配置的路径
-        """
-        if not self.vectorstore:
+        """将已写入的 Chroma 集合设为下次启动时加载的索引。"""
+        if self._collection_name is None:
             raise ValueError("请先构建向量索引")
 
-        # 确保保存目录存在
-        Path(self.index_save_path).mkdir(parents=True, exist_ok=True)
-
-        self.vectorstore.save_local(self.index_save_path)
+        # 原子切换索引，避免加载一个尚未写入完毕的集合指针。
+        directory = Path(self.index_save_path)
+        pending_collection = None
+        try:
+            with NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as handle:
+                pending_collection = Path(handle.name)
+                handle.write(self._collection_name)
+            pending_collection.replace(directory / ACTIVE_COLLECTION_FILE)
+        finally:
+            if pending_collection is not None:
+                pending_collection.unlink(missing_ok=True)
         logger.info(f"向量索引已保存到: {self.index_save_path}")
-    
+
     def load_index(self):
         """
         从配置的路径加载向量索引
@@ -102,18 +117,24 @@ class IndexConstructionModule:
         if not self.embeddings:
             self.setup_embeddings()
 
-        if not Path(self.index_save_path).exists():
-            logger.info(f"索引路径不存在: {self.index_save_path}，将构建新索引")
-            return None
-
         try:
-            self.vectorstore = FAISS.load_local(
-                self.index_save_path,
-                self.embeddings,
-                allow_dangerous_deserialization=True
+            active_collection = Path(self.index_save_path) / ACTIVE_COLLECTION_FILE
+            collection_name = active_collection.read_text(encoding="utf-8").strip()
+            client = chromadb.PersistentClient(path=self.index_save_path)
+            collection = client.get_collection(collection_name)
+            if (collection.metadata or {}).get("embedding_model") != self.model_name:
+                return None
+            self.vectorstore = Chroma(
+                client=client,
+                collection_name=collection_name,
+                embedding_function=self.embeddings,
+                create_collection_if_not_exists=False,
             )
+            self._collection_name = collection_name
             logger.info(f"向量索引已从 {self.index_save_path} 加载")
             return self.vectorstore
+        except (FileNotFoundError, NotFoundError):
+            return None
         except Exception as e:
             logger.warning(f"加载向量索引失败: {e}，将构建新索引")
             return None

@@ -1,11 +1,46 @@
-import os
-from langchain_deepseek import ChatDeepSeek 
-from langchain_community.document_loaders import BiliBiliLoader
-from langchain.chains.query_constructor.base import AttributeInfo
-from langchain.retrievers.self_query.base import SelfQueryRetriever
-from langchain_community.vectorstores import Chroma
-from langchain_huggingface import HuggingFaceEmbeddings
 import logging
+import os
+
+from langchain_chroma import Chroma
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_classic.chains.query_constructor.schema import AttributeInfo
+from langchain_classic.retrievers.self_query.base import SelfQueryRetriever
+from langchain_core.structured_query import (
+    Comparator,
+    Comparison,
+    Operation,
+    Operator,
+    StructuredQuery,
+    Visitor,
+)
+from langchain_deepseek import ChatDeepSeek
+
+from bilibili_documents import load_video_documents
+
+
+class ChromaFilterTranslator(Visitor):
+    """将自查询检索器生成的结构化条件转换为 Chroma 过滤器。"""
+
+    allowed_comparators = [
+        Comparator.EQ, Comparator.NE, Comparator.GT,
+        Comparator.GTE, Comparator.LT, Comparator.LTE,
+    ]
+    allowed_operators = [Operator.AND, Operator.OR]
+
+    def visit_comparison(self, comparison: Comparison) -> dict:
+        self._validate_func(comparison.comparator)
+        return {comparison.attribute: {f"${comparison.comparator.value}": comparison.value}}
+
+    def visit_operation(self, operation: Operation) -> dict:
+        self._validate_func(operation.operator)
+        filters = [argument.accept(self) for argument in operation.arguments]
+        return filters[0] if len(filters) == 1 else {f"${operation.operator.value}": filters}
+
+    def visit_structured_query(self, query: StructuredQuery) -> tuple[str, dict]:
+        if query.filter is None:
+            return query.query, {}
+        return query.query, {"filter": query.filter.accept(self)}
+
 
 logging.basicConfig(level=logging.INFO)
 
@@ -16,28 +51,10 @@ video_urls = [
     "https://www.bilibili.com/video/BV1yh411V7ge",
 ]
 
-bili = []
 try:
-    loader = BiliBiliLoader(video_urls=video_urls)
-    docs = loader.load()
-    
-    for doc in docs:
-        original = doc.metadata
-        
-        # 提取基本元数据字段
-        metadata = {
-            'title': original.get('title', '未知标题'),
-            'author': original.get('owner', {}).get('name', '未知作者'),
-            'source': original.get('bvid', '未知ID'),
-            'view_count': original.get('stat', {}).get('view', 0),
-            'length': original.get('duration', 0),
-        }
-        
-        doc.metadata = metadata
-        bili.append(doc)
-        
+    bili = load_video_documents(video_urls)
 except Exception as e:
-    print(f"加载BiliBili视频失败: {str(e)}")
+    raise SystemExit(f"加载BiliBili视频失败: {e}") from e
 
 if not bili:
     print("没有成功加载任何视频，程序退出")
@@ -83,6 +100,7 @@ retriever = SelfQueryRetriever.from_llm(
     vectorstore=vectorstore,
     document_contents="记录视频标题、作者、观看次数等信息的视频元数据",
     metadata_field_info=metadata_field_info,
+    structured_query_translator=ChromaFilterTranslator(),
     enable_limit=True,
     verbose=True
 )

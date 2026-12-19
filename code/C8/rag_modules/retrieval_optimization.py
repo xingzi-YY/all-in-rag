@@ -7,21 +7,21 @@ import hashlib
 from typing import List, Dict, Any
 
 import jieba
-from langchain_community.vectorstores import FAISS
-from langchain_community.retrievers import BM25Retriever
+from langchain_chroma import Chroma
 from langchain_core.documents import Document
+from rank_bm25 import BM25Okapi
 
 logger = logging.getLogger(__name__)
 
 class RetrievalOptimizationModule:
     """检索优化模块 - 负责混合检索和过滤"""
     
-    def __init__(self, vectorstore: FAISS, chunks: List[Document]):
+    def __init__(self, vectorstore: Chroma, chunks: List[Document]):
         """
         初始化检索优化模块
         
         Args:
-            vectorstore: FAISS向量存储
+            vectorstore: Chroma向量存储
             chunks: 文档块列表
         """
         self.vectorstore = vectorstore
@@ -38,12 +38,8 @@ class RetrievalOptimizationModule:
             search_kwargs={"k": 5}
         )
 
-        # BM25检索器（用jieba对中文分词，默认的空格分词对中文无效）
-        self.bm25_retriever = BM25Retriever.from_documents(
-            self.chunks,
-            k=5,
-            preprocess_func=jieba.lcut
-        )
+        # 用jieba对中文分词，保持向量检索与BM25各取5条候选。
+        self.bm25 = BM25Okapi([jieba.lcut(chunk.page_content) for chunk in self.chunks])
 
         logger.info("检索器设置完成")
     
@@ -60,7 +56,7 @@ class RetrievalOptimizationModule:
         """
         # 分别获取向量检索和BM25检索结果
         vector_docs = self.vector_retriever.invoke(query)
-        bm25_docs = self.bm25_retriever.invoke(query)
+        bm25_docs = self.bm25.get_top_n(jieba.lcut(query), self.chunks, n=5)
 
         # 使用RRF重排
         reranked_docs = self._rrf_rerank(vector_docs, bm25_docs)

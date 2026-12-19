@@ -1,17 +1,17 @@
 import os
-from langchain_community.vectorstores import FAISS
-from langchain.retrievers import ContextualCompressionRetriever
-from langchain.retrievers.document_compressors import LLMChainExtractor
-from langchain_community.embeddings import HuggingFaceBgeEmbeddings
-from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain_community.document_loaders import TextLoader
-from langchain_deepseek import ChatDeepSeek
-
-# 导入ColBERT重排器需要的模块
-from langchain.retrievers.document_compressors.base import BaseDocumentCompressor
-from langchain.retrievers.document_compressors import DocumentCompressorPipeline
-from langchain_core.documents import Document
+from pathlib import Path
 from typing import Sequence
+
+from langchain_chroma import Chroma
+from langchain_classic.retrievers import ContextualCompressionRetriever
+from langchain_classic.retrievers.document_compressors import (
+    DocumentCompressorPipeline,
+    LLMChainExtractor,
+)
+from langchain_core.documents import BaseDocumentCompressor, Document
+from langchain_deepseek import ChatDeepSeek
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 import torch
 from transformers import AutoTokenizer, AutoModel
 import torch.nn.functional as F
@@ -130,8 +130,9 @@ class ColBERTReranker(BaseDocumentCompressor):
 
 
 # 初始化配置
-hf_bge_embeddings = HuggingFaceBgeEmbeddings(
-    model_name="BAAI/bge-large-zh-v1.5"
+hf_bge_embeddings = HuggingFaceEmbeddings(
+    model_name="BAAI/bge-large-zh-v1.5",
+    query_encode_kwargs={"prompt": "为这个句子生成表示以用于检索相关文章："},
 )
 
 llm = ChatDeepSeek(
@@ -141,13 +142,18 @@ llm = ChatDeepSeek(
 )
 
 # 1. 加载和处理文档
-loader = TextLoader("../../data/C4/txt/ai.txt", encoding="utf-8")
-documents = loader.load()
+file_path = Path(__file__).resolve().parents[2] / "data/C4/txt/ai.txt"
+documents = [
+    Document(
+        page_content=file_path.read_text(encoding="utf-8"),
+        metadata={"source": str(file_path)},
+    )
+]
 text_splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=100)
 docs = text_splitter.split_documents(documents)
 
 # 2. 创建向量存储和基础检索器
-vectorstore = FAISS.from_documents(docs, hf_bge_embeddings)
+vectorstore = Chroma.from_documents(docs, hf_bge_embeddings, collection_name="chapter4_rerank")
 base_retriever = vectorstore.as_retriever(search_kwargs={"k": 20})
 
 # 3. 设置ColBERT重排序器
@@ -175,12 +181,12 @@ print(f"查询: {query}\n")
 
 # 7.1 基础检索结果
 print(f"--- (1) 基础检索结果 (Top 20) ---")
-base_results = base_retriever.get_relevant_documents(query)
+base_results = base_retriever.invoke(query)
 for i, doc in enumerate(base_results):
     print(f"  [{i+1}] {doc.page_content[:100]}...\n")
 
 # 7.2 使用管道压缩器的最终结果
 print(f"\n--- (2) 管道压缩后结果 (ColBERT重排 + LLM压缩) ---")
-final_results = final_retriever.get_relevant_documents(query)
+final_results = final_retriever.invoke(query)
 for i, doc in enumerate(final_results):
     print(f"  [{i+1}] {doc.page_content}\n")

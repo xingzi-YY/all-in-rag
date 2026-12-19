@@ -9,9 +9,9 @@ Agentic RAG 工具集
 """
 
 from typing import List, Optional
-from langchain.tools import tool
-from langchain_community.vectorstores import Chroma
-from langchain_community.tools.tavily_search import TavilySearchResults
+from langchain_chroma import Chroma
+from langchain_core.tools import tool
+from langchain_tavily import TavilySearch
 
 
 # ============================================================
@@ -29,9 +29,9 @@ class VectorSearchTool:
 
     def __init__(self, vectorstore: Chroma):
         self.vectorstore = vectorstore
+        self.search = tool("vector_search", self._search)
 
-    @tool
-    def search(self, query: str, k: int = 5) -> str:
+    def _search(self, query: str, k: int = 5) -> str:
         """
         在本地向量知识库中检索与查询语义相关的文档。
 
@@ -70,17 +70,19 @@ class VectorSearchTool:
 # ============================================================
 # 工具2：Web搜索
 # ============================================================
-web_search_tool = TavilySearchResults(
-    max_results=3,
-    search_depth="advanced",
-    include_answer=True,
-    description=(
-        "在互联网上搜索实时信息。"
-        "适用场景：需要最新新闻、实时数据、近期事件时使用。"
-        "不适用于查询本地知识库中已有的内容。"
-        "输入应为简洁的搜索关键词或短语。"
-    ),
-)
+def build_web_search_tool() -> TavilySearch:
+    return TavilySearch(
+        name="web_search",
+        max_results=3,
+        search_depth="advanced",
+        include_answer=True,
+        description=(
+            "在互联网上搜索实时信息。"
+            "适用场景：需要最新新闻、实时数据、近期事件时使用。"
+            "不适用于查询本地知识库中已有的内容。"
+            "输入应为简洁的搜索关键词或短语。"
+        ),
+    )
 
 
 # ============================================================
@@ -109,7 +111,7 @@ def build_knowledge_base(
         Chroma 向量存储实例
     """
     from langchain_openai import OpenAIEmbeddings
-    from langchain.text_splitter import RecursiveCharacterTextSplitter
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
     from langchain_core.documents import Document
 
     text_splitter = RecursiveCharacterTextSplitter(

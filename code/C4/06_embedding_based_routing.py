@@ -3,8 +3,8 @@ from langchain_core.prompts import PromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from langchain_deepseek import ChatDeepSeek
 from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_core.runnables import RunnableLambda, RunnablePassthrough, RunnablePassthrough
-from langchain_community.utils.math import cosine_similarity
+from langchain_core.runnables import RunnableLambda, RunnablePassthrough
+from sklearn.metrics.pairwise import cosine_similarity
 import numpy as np
 
 # 1. 定义路由描述

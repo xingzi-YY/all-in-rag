@@ -1,8 +1,12 @@
-from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain_community.document_loaders import TextLoader
+from pathlib import Path
 
-loader = TextLoader("../../data/C2/txt/蜂医.txt", encoding="utf-8")
-docs = loader.load()
+from langchain_core.documents import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+file_path = Path(__file__).resolve().parents[2] / "data/C2/txt/蜂医.txt"
+docs = [
+    Document(page_content=file_path.read_text(encoding="utf-8"), metadata={"source": str(file_path)})
+]
 
 text_splitter = RecursiveCharacterTextSplitter(
     # 针对中英文混合文本，定义一个更全面的分隔符列表

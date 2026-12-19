@@ -7,7 +7,7 @@ import logging
 from typing import List
 
 from langchain_core.prompts import ChatPromptTemplate, PromptTemplate
-from langchain_community.chat_models.moonshot import MoonshotChat
+from langchain_openai import ChatOpenAI
 from langchain_core.documents import Document
 from langchain_core.runnables import RunnablePassthrough
 from langchain_core.output_parsers import StrOutputParser
@@ -40,11 +40,12 @@ class GenerationIntegrationModule:
         if not api_key:
             raise ValueError("请设置 MOONSHOT_API_KEY 环境变量")
 
-        self.llm = MoonshotChat(
+        self.llm = ChatOpenAI(
             model=self.model_name,
             temperature=self.temperature,
             max_tokens=self.max_tokens,
-            moonshot_api_key=api_key
+            api_key=api_key,
+            base_url="https://api.moonshot.cn/v1",
         )
         
         logger.info("LLM初始化完成")
